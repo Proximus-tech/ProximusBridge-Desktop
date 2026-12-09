@@ -1,0 +1,92 @@
+name: Build ProximusBridge Windows EXE (64-bit, 32-bit & Portable)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows x64, x86 & Universal Portable EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: 1. Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 3. Build 64-bit EXE (win-x64)
+        run: |
+          dotnet publish src/ProximusBridge/ProximusBridge.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o dist/win-x64
+
+      - name: 4. Build 32-bit EXE (win-x86)
+        run: |
+          dotnet publish src/ProximusBridge/ProximusBridge.csproj `
+            -c Release `
+            -r win-x86 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o dist/win-x86
+
+      - name: 5. Build Universal Portable EXE (32-bit & 64-bit USB)
+        run: |
+          dotnet publish src/ProximusBridge/ProximusBridge.csproj `
+            -c Release `
+            -r win-x86 `
+            --self-contained true `
+            -p:PortableBuild=true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o dist/portable
+
+      - name: 6. Prepare release binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-files | Out-Null
+          Copy-Item "dist/win-x64/ProximusBridge.exe" "release-files/ProximusBridge-v1.0.0-win64.exe"
+          Copy-Item "dist/win-x86/ProximusBridge.exe" "release-files/ProximusBridge-v1.0.0-win32.exe"
+          Copy-Item "dist/portable/ProximusBridge.exe" "release-files/ProximusBridge-v1.0.0-Portable.exe"
+          Get-ChildItem release-files
+
+      - name: 7. Upload EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProximusBridge-Windows-EXE
+          path: |
+            release-files/ProximusBridge-v1.0.0-win64.exe
+            release-files/ProximusBridge-v1.0.0-win32.exe
+            release-files/ProximusBridge-v1.0.0-Portable.exe
+          retention-days: 30
+
+      - name: 8. Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: ProximusBridge Desktop v1.0.0 (Windows 64-bit, 32-bit & Portable)
+          body: |
+            Автономные исполняемые файлы **ProximusBridge Desktop v1.0.0** для Windows 10 и Windows 11 (не требуют установки и прав администратора):
+
+            - **`ProximusBridge-v1.0.0-win64.exe`** — стандартная версия для 64-битных систем (x64)
+            - **`ProximusBridge-v1.0.0-win32.exe`** — стандартная версия для 32-битных систем (x86)
+            - **`ProximusBridge-v1.0.0-Portable.exe`** — универсальная портативная версия для USB-флешки (работает на 32-bit и 64-bit Windows, хранит настройки и принятые файлы в папке `ProximusBridge_Data` рядом с собой)
+          files: |
+            release-files/ProximusBridge-v1.0.0-win64.exe
+            release-files/ProximusBridge-v1.0.0-win32.exe
+            release-files/ProximusBridge-v1.0.0-Portable.exe
